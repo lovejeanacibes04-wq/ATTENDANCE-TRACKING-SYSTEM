@@ -6,7 +6,7 @@ date_default_timezone_set('Asia/Manila');
 $servername = "localhost";
 $username = "root";
 $password = "";
-$database = "metro_system";
+$database = "attendance_system";
 
 // Create connection
 $conn = new mysqli($servername, $username, $password);
@@ -38,11 +38,15 @@ $employees_table = "CREATE TABLE IF NOT EXISTS employees (
     department VARCHAR(100) NOT NULL,
     email VARCHAR(100),
     phone VARCHAR(20),
+    profile_picture VARCHAR(255) DEFAULT 'default-avatar.svg',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 )";
 
 if ($conn->query($employees_table) === TRUE) {
     // Table created or already exists
+    // Add profile_picture column if it doesn't exist
+    $alter_table = "ALTER TABLE employees ADD COLUMN IF NOT EXISTS profile_picture VARCHAR(255) DEFAULT 'default-avatar.svg'";
+    $conn->query($alter_table);
 }
 
 // Create attendance table

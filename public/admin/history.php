@@ -8,16 +8,42 @@ if (!isset($_SESSION['admin_logged_in']) || $_SESSION['admin_logged_in'] !== tru
     exit;
 }
 
-include '../../model/AttendanceHelper.php';
+$period = isset($_GET['period']) ? $_GET['period'] : 'week'; // week, month, year
+$today = date('Y-m-d');
 
-// Initialize attendance history page
-$history_data = initializeAttendanceHistory($conn);
+// Calculate date ranges
+if ($period === 'week') {
+    $start_date = date('Y-m-d', strtotime('monday this week'));
+    $end_date = date('Y-m-d', strtotime('sunday this week'));
+    $period_label = 'This Week';
+} elseif ($period === 'month') {
+    $start_date = date('Y-m-01');
+    $end_date = date('Y-m-t');
+    $period_label = date('F Y'); // e.g., "February 2026"
+} else { // year
+    $start_date = date('Y-01-01');
+    $end_date = date('Y-12-31');
+    $period_label = date('Y');
+}
 
-$period = $history_data['period'];
-$period_label = $history_data['period_label'];
-$start_date = $history_data['start_date'];
-$end_date = $history_data['end_date'];
-$result = $history_data['result'];
+// Get all employees with their attendance stats
+$sql = "SELECT 
+            e.employee_id,
+            e.id_number,
+            e.first_name,
+            e.last_name,
+            e.position,
+            COUNT(DISTINCT CASE WHEN a.status = 'PRESENT' THEN a.date_attendance END) as present_count,
+            COUNT(DISTINCT CASE WHEN a.status = 'LATE' THEN a.date_attendance END) as late_count,
+            COUNT(DISTINCT CASE WHEN a.status = 'ABSENT' THEN a.date_attendance END) as absent_count,
+            COUNT(DISTINCT a.date_attendance) as total_days
+        FROM employees e
+        LEFT JOIN attendance a ON e.employee_id = a.employee_id 
+            AND a.date_attendance BETWEEN '$start_date' AND '$end_date'
+        GROUP BY e.employee_id, e.id_number, e.first_name, e.last_name, e.position
+        ORDER BY present_count DESC, e.first_name ASC";
+
+$result = $conn->query($sql);
 ?>
 
 <!DOCTYPE html>
@@ -26,8 +52,138 @@ $result = $history_data['result'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin - Attendance History & Reports</title>
-    <link rel="stylesheet" href="../../assets/css/history.css">
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <link rel="stylesheet" href="../../src/assets/css/admin.css">
+    <style>
+        .report-container {
+            padding: 20px;
+        }
+        .period-filter {
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .period-filter a {
+            padding: 10px 20px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            text-decoration: none;
+            background: #f5f5f5;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .period-filter a.active {
+            background: #007bff;
+            color: white;
+            border-color: #007bff;
+        }
+        .period-filter a:hover {
+            background: #e9ecef;
+        }
+        .period-filter a.active:hover {
+            background: #0056b3;
+        }
+        .stats-summary {
+            background: #f9f9f9;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+        }
+        .stat-item {
+            text-align: center;
+            padding: 15px;
+            background: white;
+            border-radius: 5px;
+            border-left: 4px solid #007bff;
+        }
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+        .stat-value {
+            font-size: 28px;
+            font-weight: bold;
+            color: #007bff;
+        }
+        .history-table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+        }
+        .history-table thead {
+            background: #f5f5f5;
+        }
+        .history-table th, .history-table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        .history-table th {
+            font-weight: 600;
+            color: #333;
+        }
+        .history-table tr:hover {
+            background: #f9f9f9;
+        }
+        .badge {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 3px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .badge-present {
+            background: #d4edda;
+            color: #155724;
+        }
+        .badge-late {
+            background: #fff3cd;
+            color: #856404;
+        }
+        .badge-absent {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        .attendance-rate {
+            width: 100%;
+            height: 30px;
+            background: #e9ecef;
+            border-radius: 3px;
+            overflow: hidden;
+            display: flex;
+        }
+        .rate-present {
+            background: #28a745;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 11px;
+        }
+        .rate-late {
+            background: #ffc107;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: dark;
+            font-size: 11px;
+        }
+        .rate-absent {
+            background: #dc3545;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 11px;
+        }
+    </style>
 </head>
 <body>
     <div class="admin-container">
@@ -56,9 +212,9 @@ $result = $history_data['result'];
             <div class="report-container">
                 <!-- Period Filter -->
                 <div class="period-filter">
-                    <a href="#" data-period="week" class="period-link <?php echo $period === 'week' ? 'active' : ''; ?>">📅 This Week</a>
-                    <a href="#" data-period="month" class="period-link <?php echo $period === 'month' ? 'active' : ''; ?>">📆 This Month</a>
-                    <a href="#" data-period="year" class="period-link <?php echo $period === 'year' ? 'active' : ''; ?>">📊 This Year</a>
+                    <a href="?period=week" class="<?php echo $period === 'week' ? 'active' : ''; ?>">📅 This Week</a>
+                    <a href="?period=month" class="<?php echo $period === 'month' ? 'active' : ''; ?>">📆 This Month</a>
+                    <a href="?period=year" class="<?php echo $period === 'year' ? 'active' : ''; ?>">📊 This Year</a>
                 </div>
 
                 <!-- Summary Stats -->
@@ -147,63 +303,5 @@ $result = $history_data['result'];
             </div>
         </main>
     </div>
-
-    <script>
-        $(document).ready(function() {
-            $('.period-link').on('click', function(e) {
-                e.preventDefault();
-                var period = $(this).data('period');
-                
-                // Update active class
-                $('.period-link').removeClass('active');
-                $(this).addClass('active');
-                
-                // Load data via Ajax
-                $.ajax({
-                    type: 'GET',
-                    url: '',
-                    data: { period: period, ajax: 1 },
-                    dataType: 'json',
-                    success: function(response) {
-                        // Update stats
-                        $('.stat-item .stat-value').eq(0).text(response.period_label);
-                        $('.stat-item .stat-value').eq(1).text(response.start_date + ' - ' + response.end_date);
-                        
-                        // Rebuild table
-                        var tbody = '';
-                        if (response.employees.length > 0) {
-                            response.employees.forEach(function(emp) {
-                                tbody += '<tr>' +
-                                    '<td>' + emp.id_number + '</td>' +
-                                    '<td>' + emp.name + '</td>' +
-                                    '<td>' + emp.position + '</td>' +
-                                    '<td style="text-align: center;"><span class="badge badge-present">' + emp.present + '</span></td>' +
-                                    '<td style="text-align: center;"><span class="badge badge-late">' + emp.late + '</span></td>' +
-                                    '<td style="text-align: center;"><span class="badge badge-absent">' + emp.absent + '</span></td>' +
-                                    '<td>' +
-                                        '<div class="attendance-rate">';
-                                if (emp.present_pct > 0) {
-                                    tbody += '<div class="rate-present" style="width: ' + emp.present_pct + '%;">' + (emp.present_pct > 10 ? emp.present_pct + '%' : '') + '</div>';
-                                }
-                                if (emp.late_pct > 0) {
-                                    tbody += '<div class="rate-late" style="width: ' + emp.late_pct + '%;">' + (emp.late_pct > 10 ? emp.late_pct + '%' : '') + '</div>';
-                                }
-                                if (emp.absent_pct > 0) {
-                                    tbody += '<div class="rate-absent" style="width: ' + emp.absent_pct + '%;">' + (emp.absent_pct > 10 ? emp.absent_pct + '%' : '') + '</div>';
-                                }
-                                tbody += '</div></td></tr>';
-                            });
-                        } else {
-                            tbody = '<tr><td colspan="7" style="text-align: center; padding: 20px;">No attendance records for this period</td></tr>';
-                        }
-                        $('.history-table tbody').html(tbody);
-                    },
-                    error: function() {
-                        alert('Error loading data. Please try again.');
-                    }
-                });
-            });
-        });
-    </script>
 </body>
 </html>

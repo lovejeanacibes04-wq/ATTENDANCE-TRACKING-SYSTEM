@@ -1,0 +1,31 @@
+# Node modules
+node_modules/
+npm-debug.log
+yarn-error.log
+
+# Generated CSS
+src/assets/css/output.css
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Environment
+.env
+.env.local
+
+# PHP
+.phpunit.result.cache
+vendor/
+
+# Logs
+logs/
+*.log
+
+# Temp files
+tmp/
+temp/

@@ -1,4 +1,4 @@
-
 <?php
-
-header('location:home.php'); 
+// Main entry point - includes home.php
+include 'home.php';
+?>
